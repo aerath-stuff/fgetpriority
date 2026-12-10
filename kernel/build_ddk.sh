@@ -21,7 +21,7 @@ KMI_CLANG=(
     android14-6.1:clang-r487747c
     android15-6.6:clang-r510928
     android16-6.12:clang-r536225
-    android17-6.18:clang-r584948c
+    android17-6.18:clang-r596125
 )
 
 set -e
