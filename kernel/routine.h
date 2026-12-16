@@ -17,8 +17,6 @@
 #define MIN_APP_PROCESS_UID			10000
 #define MAX_APP_PROCESS_UID			19999
 
-#define MIN_ISOLATED_PROCESS_UID	90000
-
 static const int AID_USER_OFFSET = 100000;
 
 /* (uid_t)-1 is unmappable; unlike an isolated UID, it cannot own tasks. */
@@ -79,7 +77,7 @@ static __always_inline bool getpriority_should_swap(int who)
 	if (cuid < MIN_APP_PROCESS_UID)
 		return false;
 
-	if (unlikely(cuid >= MIN_ISOLATED_PROCESS_UID))
+	if (unlikely(cuid > MAX_APP_PROCESS_UID))
 		return false;
 
 	if (unlikely(who >= AID_USER_OFFSET))
@@ -88,13 +86,10 @@ static __always_inline bool getpriority_should_swap(int who)
 	if (who < MIN_APP_PROCESS_UID)
 		return false;
 
-	if (unlikely(who >= MIN_ISOLATED_PROCESS_UID))
+	if (unlikely(who > MAX_APP_PROCESS_UID))
   		return false;
 
 	if (likely(cuid == who))
-		return false;
-
-	if (cuid > MAX_APP_PROCESS_UID || who > MAX_APP_PROCESS_UID)
 		return false;
 
 	return true;
