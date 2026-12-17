@@ -10,8 +10,12 @@
 
 #pragma once
 
-#define MIN_APP_PROCESS_UID      10000
-#define MIN_ISOLATED_PROCESS_UID 90000
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)
+#include <linux/sched/signal.h>
+#endif
+
+#define MIN_APP_PROCESS_UID			10000
+#define MAX_APP_PROCESS_UID			19999
 
 static const int AID_USER_OFFSET = 100000;
 
@@ -31,7 +35,7 @@ static __always_inline struct user_namespace *init_ns_p(void)
 	return (struct user_namespace *)init_ns_ksym_p;
 }
 static int resolve_init_user_ns(void)
-{ 
+{
 	init_ns_ksym_p = (uintptr_t)kallsyms_lookup_name("init_user_ns");
 	if (!init_ns_ksym_p)
 		return -ENOENT;
@@ -42,6 +46,24 @@ static int resolve_init_user_ns(void)
 static int resolve_init_user_ns(void) { return 0; }
 #endif
 
+static __always_inline int get_owner_of_app_zygote_uid(int uid)
+{
+	struct task_struct *p;
+    int owner = -1;
+
+    rcu_read_lock();
+    for_each_process(p) {
+        if (task_uid(p).val == uid && p->real_parent)
+        {
+        	owner = task_uid(p->real_parent).val;
+         	break;
+        }
+    }
+    rcu_read_unlock();
+
+    return owner;
+}
+
 static __always_inline bool getpriority_should_swap(int who)
 {
 	if (unlikely(!is_seccomp_enabled()))
@@ -49,41 +71,26 @@ static __always_inline bool getpriority_should_swap(int who)
 
 	// only filter appuid calls
 	int cuid = current_uid().val;
-	if (unlikely(cuid < MIN_APP_PROCESS_UID || who < MIN_APP_PROCESS_UID))
-		return false;
-
 	if (unlikely(cuid >= AID_USER_OFFSET))
 		cuid %= AID_USER_OFFSET;
 
-	// convert all isolated processes to appuids
-	if (unlikely(cuid >= MIN_ISOLATED_PROCESS_UID))
-	{
-		struct user_namespace *ns = current_cred()->user_ns;
-		if (ns && ns != init_ns_p())
-		{
-			kuid_t host_kuid = make_kuid(ns, 0);
-			if (uid_valid(host_kuid))
-				cuid = from_kuid(init_ns_p(), host_kuid);
-		}
-	}
+	if (cuid < MIN_APP_PROCESS_UID)
+		return false;
 
-	if (unlikely(who >= MIN_ISOLATED_PROCESS_UID))
-	{
-		struct user_namespace *ns = current_cred()->user_ns;
-		if (ns && ns != init_ns_p())
-		{
-			kuid_t host_kuid = make_kuid(ns, 0);
-			if (uid_valid(host_kuid))
-				who = from_kuid(init_ns_p(), host_kuid);
-		}
-	}
+	if (unlikely(cuid > MAX_APP_PROCESS_UID))
+		return false;
 
 	if (unlikely(who >= AID_USER_OFFSET))
 	    who %= AID_USER_OFFSET;
+
+	if (who < MIN_APP_PROCESS_UID)
+		return false;
+
+	if (unlikely(who > MAX_APP_PROCESS_UID))
+  		return false;
 
 	if (likely(cuid == who))
 		return false;
 
 	return true;
 }
-

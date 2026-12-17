@@ -24,7 +24,7 @@ __asm__ (
 	"\n .global gp_free_uid		"
 	"\n gp_free_uid:		"
 	"\n brk #1			"
-);					
+);
 KEEP_SYMBOL_NO_TAIL void gp_free_uid(struct user_struct *up);
 
 #else /* ! MODULE */
@@ -37,6 +37,10 @@ KEEP_SYMBOL_NO_TAIL struct user_struct *gphook_find_user(kuid_t uid)
 	// we can actually return early if we want to
 	// but, this makes sure everything does the same work.
 	struct user_struct *ret = gphook_find_user(uid);
+
+	// this addition is for fixing a detection
+	// source: https://github.com/chenen-droid/fgetpriority/commit/009e03dc2c02da551bca19a7a71277dc7da397fd
+	asm volatile("" : "+r"(ret));
 	if (getpriority_should_swap(*(int *)&uid)) {
 		gp_free_uid(ret);
 		return nullptr;
